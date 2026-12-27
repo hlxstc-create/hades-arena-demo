@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b1016">
+<link rel="icon" href="data:,">
+<title>等距庭院 · 手机可玩试玩版</title>
+<style>
+  :root{
+    --hp1:#ff5a4a; --hp2:#a01818;
+    --st1:#9fe07a; --st2:#3f7a26;
+    --it1:#b9a4ff; --it2:#5b3fd0;
+    --gold:#ffd76a;
+    --frame:rgba(12,14,18,.86);
+  }
+  html,body{margin:0;height:100%;background:#05070a;overflow:hidden;color:#e6eef8;
+    font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;user-select:none;
+    touch-action:none;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+  #wrap{position:absolute;inset:0}
+  canvas{display:block}
+  #hud{position:absolute;inset:0;pointer-events:none}
+
+  /* ============ 左上：气血 / 体力 / 剑意 ============ */
+  #gauges{position:absolute;left:24px;top:22px;width:290px}
+  .g{margin-bottom:9px}
+  .gTop{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:3px}
+  .gName{font-size:12px;font-weight:800;letter-spacing:.14em;color:#cfd9e6;text-shadow:0 1px 3px #000}
+  .gNum{font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 1px 3px #000}
+
+  .bar{position:relative;height:18px;background:var(--frame);
+       border:1px solid rgba(255,255,255,.22);border-radius:3px;overflow:hidden;
+       box-shadow:inset 0 2px 5px rgba(0,0,0,.7), 0 2px 8px rgba(0,0,0,.55)}
+  .bar.slim{height:11px}
+  .fill{position:absolute;left:0;top:0;bottom:0;border-radius:2px;
+        transition:width .12s linear}
+  #hpGhost{background:rgba(255,255,255,.22)}
+  #hpFill{background:linear-gradient(180deg,var(--hp1),var(--hp2));
+          box-shadow:0 0 10px rgba(255,90,74,.5)}
+  #stFill{background:linear-gradient(180deg,#8fd3ff,#2a6ea8)}
+  #stFill.full{background:linear-gradient(180deg,#fff0b0,var(--gold));
+               box-shadow:0 0 14px rgba(255,215,106,.75)}
+  #itFill{background:linear-gradient(180deg,#ff8fa0,#a02040)}
+  #itFill.ammo{background:linear-gradient(180deg,#ff8fa0,#a02040);
+              box-shadow:0 0 10px rgba(255,80,110,.55)}
+  #hpTicks{position:absolute;inset:0;pointer-events:none}
+  #hpTicks i{position:absolute;top:0;bottom:0;width:1px;background:rgba(0,0,0,.45)}
+  .gTag{position:absolute;left:9px;top:0;height:100%;display:flex;align-items:center;
+        font-size:10px;font-weight:800;letter-spacing:.1em;color:#fff;
+        text-shadow:0 1px 2px #000;pointer-events:none}
+
+  /* ============ 右上：房间 / 余敌 ============ */
+  #stat{position:absolute;right:24px;top:22px;text-align:right;font-size:15px;
+        font-weight:800;line-height:1.5;text-shadow:0 1px 4px #000}
+  #stat b{color:var(--gold);font-size:19px}
+  #stat small{font-weight:600;opacity:.7;font-size:12px}
+
+  /* ============ 底部中央：技能轮 ============ */
+  #skills{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);display:flex;gap:9px}
+  .sk{width:66px;padding:6px 0 5px;text-align:center;
+      background:var(--frame);border:1px solid rgba(255,255,255,.16);border-radius:5px;
+      transition:border-color .12s, box-shadow .12s, opacity .12s}
+  .sk .skk{font-size:16px;font-weight:900;color:#fff;line-height:1.1;text-shadow:0 1px 3px #000}
+  .sk .skn{font-size:10px;font-weight:700;color:rgba(255,255,255,.62);margin-top:3px;letter-spacing:.06em}
+  .sk.off{opacity:.34}
+  .sk.on{border-color:rgba(160,200,255,.55)}
+  .sk.hot{border-color:var(--gold);box-shadow:0 0 14px rgba(255,215,106,.55), inset 0 0 12px rgba(255,215,106,.18)}
+  .sk.hot .skk{color:var(--gold)}
+
+  /* ============ 敌人血条 / 伤害飘字 ============ */
+  #ebarLayer,#popLayer{position:absolute;inset:0;pointer-events:none}
+  .ebar{position:absolute;width:46px;height:6px;transform:translate(-50%,-50%);
+        background:rgba(10,12,16,.85);border:1px solid rgba(0,0,0,.7);border-radius:2px;overflow:hidden}
+  .ebar i{display:block;height:100%;background:linear-gradient(180deg,#ff7a5a,#a02020)}
+  .ebar.boss{width:150px;height:9px;border-color:rgba(255,120,90,.85);
+             box-shadow:0 0 12px rgba(255,80,60,.5)}
+  .ebar.boss i{background:linear-gradient(180deg,#ff9d6a,#c01830)}
+  .pop{position:absolute;transform:translate(-50%,-50%);font-weight:900;font-size:17px;
+       text-shadow:0 2px 5px #000;white-space:nowrap}
+  .pop.hit{color:#ffe9a8}
+  .pop.crit{color:var(--gold);font-size:22px}
+  .pop.hurt{color:#ff6a5a}
+  .pop.miss{color:#9fd8ff;font-size:14px}
+
+  /* ============ 中央提示 ============ */
+  #center{position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+          flex-direction:column;background:rgba(4,6,9,.62);opacity:0;transition:opacity .2s}
+  #center.show{display:flex;opacity:1;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  #center h2{margin:0;font-size:54px;font-weight:900;letter-spacing:.16em;color:var(--gold);
+             text-shadow:0 4px 26px rgba(0,0,0,.9)}
+  #center p{margin:14px 0 0;font-size:15px;font-weight:700;color:#cfd9e6}
+
+  #tech{position:absolute;left:24px;bottom:26px;font-size:11px;line-height:1.65;color:#7c8794}
+  #tech b{color:#9fd8ff}
+  #hintBar{position:absolute;left:0;right:0;bottom:5px;text-align:center;color:#5a6470;font-size:12px}
+  #load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+        color:#8ea0b4;font-size:15px;letter-spacing:.14em;background:#05070a;z-index:9}
+  /* ===== juice 层：命中闪白（M 键可关 = reduced-flashing） ===== */
+  body.fx-flash::after{content:"";position:absolute;inset:0;background:#fff;opacity:.26;
+        pointer-events:none;z-index:8}
+
+  /* ============ 手机触屏（仅 touch-mode 显示） ============ */
+  #touch{display:none}
+  body.touch-mode #touch{display:block}
+  body.touch-mode #skills,
+  body.touch-mode #tech,
+  body.touch-mode #hintBar{display:none}
+  #touch{position:absolute;inset:0;pointer-events:none}
+  #joyZone{position:absolute;left:max(14px, env(safe-area-inset-left));bottom:calc(30px + env(safe-area-inset-bottom));
+    width:128px;height:128px;border-radius:50%;pointer-events:auto;touch-action:none;
+    background:radial-gradient(circle at 50% 50%, rgba(116,148,188,.22), rgba(8,12,18,.46) 68%);
+    border:2px solid rgba(170,202,240,.36);
+    box-shadow:inset 0 0 24px rgba(0,0,0,.45), 0 0 0 1px rgba(0,0,0,.4)}
+  #joyZone.active{border-color:rgba(255,215,106,.82);box-shadow:0 0 18px rgba(255,215,106,.24), inset 0 0 24px rgba(0,0,0,.45)}
+  #joyKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #f2e6b3, #b48b3d 80%);
+    box-shadow:0 2px 12px rgba(0,0,0,.55), inset 0 1px 3px rgba(255,255,255,.5);will-change:transform}
+  #joyTag{position:absolute;left:50%;bottom:-18px;transform:translateX(-50%);font-size:10px;color:#93a3b8;letter-spacing:.1em}
+  .tbtn{position:absolute;pointer-events:auto;touch-action:none;border-radius:50%;color:#f4f7fb;
+    border:2px solid rgba(210,225,244,.36);background:rgba(8,12,18,.6);font-family:inherit;font-weight:800;
+    letter-spacing:.05em;box-shadow:0 4px 14px rgba(0,0,0,.5);display:flex;flex-direction:column;
+    align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent;
+    transition:transform .06s, filter .12s, border-color .12s, opacity .12s;padding:0}
+  .tbtn b{font-size:17px;line-height:1.15}
+  .tbtn small{font-size:9px;opacity:.62;font-weight:700;margin-top:2px}
+  .tbtn.pressed{transform:scale(.93);filter:brightness(1.4);border-color:rgba(255,215,106,.9)}
+  .tbtn.cool{opacity:.45}
+  .tbtn.ready{border-color:rgba(255,215,106,.85);box-shadow:0 0 16px rgba(255,215,106,.35)}
+  #btnAttack{right:max(14px, env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom));width:96px;height:96px;
+    border-color:rgba(255,190,140,.55);background:radial-gradient(circle at 40% 30%, rgba(214,144,90,.42), rgba(12,14,18,.72))}
+  #btnAttack b{font-size:21px}
+  #btnDash{right:calc(124px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));width:64px;height:64px}
+  #btnCast,#btnSpecial,#btnCall{width:46px;height:46px;bottom:calc(134px + env(safe-area-inset-bottom))}
+  #btnCast b,#btnSpecial b,#btnCall b{font-size:13px}
+  #btnCast small,#btnSpecial small,#btnCall small{display:none}
+  #btnCast{right:calc(156px + env(safe-area-inset-right))}
+  #btnSpecial{right:calc(100px + env(safe-area-inset-right))}
+  #btnCall{right:calc(44px + env(safe-area-inset-right))}
+  @media (max-width:600px){
+    #gauges{left:12px;top:calc(10px + env(safe-area-inset-top));width:168px}
+    #gauges .g{margin-bottom:5px}
+    .gName,.gNum{font-size:10px}
+    .bar{height:15px}.bar.slim{height:9px}
+    #stat{right:12px;top:calc(10px + env(safe-area-inset-top));font-size:11px;line-height:1.35}
+    #stat b{font-size:15px}
+    #center h2{font-size:38px}
+    #center p{font-size:13px;padding:0 24px;text-align:center}
+    #tech,#hintBar{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="wrap"></div>
+<div id="hud">
+  <div id="gauges">
+    <div class="g">
+      <div class="gTop"><span class="gName">气 血</span><span class="gNum" id="hpText">10 / 10</span></div>
+      <div class="bar">
+        <div class="fill" id="hpGhost" style="width:100%"></div>
+        <div class="fill" id="hpFill" style="width:100%"></div>
+        <div id="hpTicks"></div><div class="gTag" id="hpTag"></div>
+      </div>
+    </div>
+    <div class="g">
+      <div class="gTop"><span class="gName">神 威</span><span class="gNum" id="stText">0 / 100</span></div>
+      <div class="bar slim"><div class="fill" id="stFill" style="width:100%"></div></div>
+    </div>
+    <div class="g">
+      <div class="gTop"><span class="gName">血 石</span><span class="gNum" id="itText">血石 ●</span></div>
+      <div class="bar slim"><div class="fill" id="itFill" style="width:0%"></div></div>
+    </div>
+  </div>
+
+  <div id="stat"></div>
+  <div id="ebarLayer"></div>
+  <div id="popLayer"></div>
+  <div id="skills"></div>
+  <div id="touch">
+    <div id="joyZone" aria-label="移动摇杆"><div id="joyKnob"></div><span id="joyTag">移 动</span></div>
+    <button class="tbtn" id="btnCast" data-act="cast" type="button" aria-label="血石"><b>血石</b><small>投掷</small></button>
+    <button class="tbtn" id="btnSpecial" data-act="special" type="button" aria-label="重击"><b>重击</b><small>范围</small></button>
+    <button class="tbtn" id="btnCall" data-act="call" type="button" aria-label="神威"><b>神威</b><small>觉醒</small></button>
+    <button class="tbtn" id="btnDash" data-act="dash" type="button" aria-label="闪避"><b>闪避</b><small>无敌帧</small></button>
+    <button class="tbtn" id="btnAttack" data-act="attack" type="button" aria-label="攻击"><b>攻击</b><small>连击</small></button>
+  </div>
+  <div id="center"></div>
+  <div id="tech">
+    <b>three.js r160</b> 正交等距 · 35.264° / 45°<br>
+    <b>Hades 式操作</b>：左键攻击 / 右键血石 / Q 重击 / 空格闪避 / F 神威<br>
+    真 3D 几何 + 真阴影 + 雾 + 粒子雨<br>
+    战斗内核 <b>hades.js</b>（无体力·闪避无敌帧·无格挡）
+  </div>
+  <div id="hintBar"><b>WASD 屏幕相对移动</b> · 鼠标瞄准 · <b>左键 攻击</b>(三连) · <b>右键 血石</b> · <b>Q 重击</b> · <b>空格 闪避</b>(无敌帧) · <b>F 神威</b> · B 召 BOSS · R 重开/下一间 · <b>M 关动效</b>(无障碍)</div>
+</div>
+<div id="load">BUILDING SCENE…</div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+<script src="hades.js"></script>
+<script type="module" src="iso3d.js"></script>
+</body>
+</html>
